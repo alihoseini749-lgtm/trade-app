@@ -1,0 +1,90 @@
+<!DOCTYPE html><html dir="rtl" lang="fa"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>دستیار معامله‌گر</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0e14;--card:#151a23;--line:#232a36;--text:#e8ecf3;--sub:#8b94a7;--a:#4f8cff;--b:#8b5cf6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/2 Vazirmatn,Tahoma,sans-serif;padding:0 12px calc(92px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:2;background:var(--bg);padding:12px 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(120deg,var(--a),var(--b));border-radius:18px;padding:12px 16px;color:#fff}
+.top b{font-size:17px;font-weight:800;display:block}.top small{opacity:.85}
+.top button{background:#ffffff2e;border:0;color:#fff;border-radius:12px;width:40px;height:40px;font-size:19px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-top:10px;scrollbar-width:none}
+button{font:inherit;cursor:pointer}
+.chips button{white-space:nowrap;background:var(--card);border:1px solid var(--line);color:var(--sub);border-radius:999px;padding:4px 14px}
+.chips button.on{color:#fff;border-color:var(--a);background:#4f8cff33}
+#bar{height:3px;border-radius:3px;margin-top:8px;overflow:hidden}
+#bar.load:after{content:"";display:block;width:40%;height:100%;background:var(--a);animation:run 1s infinite}
+@keyframes run{from{margin-right:-40%}to{margin-right:100%}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere;animation:in .25s}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.card img{width:100%;max-height:200px;object-fit:cover;border-radius:12px;display:block}
+.card a{color:var(--a);text-decoration:none}.card code{direction:ltr;display:inline-block;background:var(--line);border-radius:6px;padding:0 6px}
+.sk{height:110px;background:linear-gradient(100deg,var(--card) 30%,var(--line) 50%,var(--card) 70%);background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border:0;color:var(--sub);font-size:11px;line-height:1.6}
+nav i{display:block;font-style:normal;font-size:20px}nav button.on{color:var(--a);font-weight:600}
+form{display:flex;gap:8px;margin-top:10px}
+input{flex:1;min-width:0;font:inherit;background:var(--card);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:6px 12px}
+form button{background:var(--a);border:0;color:#fff;border-radius:12px;padding:0 18px}
+</style></head><body>
+<header><div class="top"><div><b>دستیار معامله‌گر</b><small id="state">در حال اتصال…</small></div><button id="re">⟳</button></div>
+<div class="chips" id="chips"></div><div id="bar"></div></header>
+<main id="out"></main>
+<form id="f"><input id="q" placeholder="دستور، مثلاً: size 0.43 0.42 2"><button>ارسال</button></form>
+<nav id="nav"></nav>
+<script>
+var API='https://script.google.com/macros/s/AKfycbwc68ubp2y8aDHBSUC0dtidhGCi9isflSywFqf5cipRrkppK3qRA1wEA03NKUUq_jfV/exec';
+var H=new URLSearchParams(location.hash.slice(1)),C=H.get('c'),T=H.get('t');
+var tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand()}
+var GROUPS=[['📈','معاملات',[['open','معاملات باز'],['wallet','موجودی']]],
+['🧭','تحلیل',[['analyze','تحلیل لحظه‌ای'],['about','درباره ارز']]],
+['📰','اخبار',[['news','ارز من'],['market','بازار و فدرال']]],
+['📊','گزارش',[['today','امروز'],['yesterday','دیروز'],['week','هفته'],['month','ماه'],['summary','خلاصه'],['history','تاریخچه']]],
+['❓','راهنما',[['help','راهنما'],['guide','آموزش API']]]];
+var cur='open',group=0,cache={},pending={};
+try{cache=JSON.parse(localStorage.getItem('c'+C))||{}}catch(e){}
+function $(i){return document.getElementById(i)}
+function show(cmd){
+  var d=cache[cmd];
+  if(!d){$('out').innerHTML='<div class="card sk"></div><div class="card sk"></div>';return}
+  var html='';
+  d.r.filter(Boolean).forEach(function(m){m.split(/\n?━{6,}\n?/).forEach(function(p){if(p.trim())html+='<div class="card">'+p.trim()+'</div>'})});
+  $('out').innerHTML=html;
+  $('out').querySelectorAll('a').forEach(function(a){if(!/^https?:/.test(a.getAttribute('href')))a.removeAttribute('href');a.target='_blank'});
+  $('state').textContent='به‌روز شده: '+new Date(d.at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'});
+}
+function loading(){$('bar').className=pending[cur]?'load':''}
+function get(cmd){
+  if(pending[cmd])return;pending[cmd]=1;loading();
+  fetch(API+'?app=1',{method:'POST',credentials:'omit',body:JSON.stringify({c:C,t:T,cmd:cmd})})
+  .then(function(x){return x.json()})
+  .then(function(r){
+    cache[cmd]={r:r,at:Date.now()};
+    try{localStorage.setItem('c'+C,JSON.stringify(cache))}catch(e){}
+    if(cur===cmd)show(cmd);
+  })
+  .catch(function(){if(cur===cmd)$('state').textContent='⚠️ ارتباط برقرار نشد'})
+  .then(function(){delete pending[cmd];loading()});
+}
+function open_(cmd){
+  cur=cmd;show(cmd);
+  var age=cache[cmd]?Date.now()-cache[cmd].at:1e12;
+  if(age>20000)get(cmd);
+  loading();menu();
+}
+function button(parent,html,on,fn){var b=document.createElement('button');b.type='button';b.innerHTML=html;if(on)b.className='on';b.onclick=fn;parent.appendChild(b)}
+function menu(){
+  $('nav').innerHTML='';$('chips').innerHTML='';
+  GROUPS.forEach(function(g,i){button($('nav'),'<i>'+g[0]+'</i>'+g[1],i===group,function(){group=i;if(tg&&tg.HapticFeedback)tg.HapticFeedback.selectionChanged();open_(g[2][0][0])})});
+  GROUPS[group][2].forEach(function(s){button($('chips'),s[1],s[0]===cur,function(){open_(s[0])})});
+}
+$('re').onclick=function(){get(cur)};
+$('f').onsubmit=function(e){e.preventDefault();var v=$('q').value.trim().replace(/^\//,'');if(v){$('q').value='';$('q').blur();delete cache[v];open_(v)}};
+setInterval(function(){if(cur==='open'&&!document.hidden)get('open')},30000);
+open_('open');
+setTimeout(function(){get('wallet')},1500);
+</script></body></html>
