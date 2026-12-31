@@ -30,9 +30,21 @@ nav i{display:block;font-style:normal;font-size:20px}nav button.on{color:var(--a
 form{display:flex;gap:8px;margin-top:10px}
 input{flex:1;min-width:0;font:inherit;background:var(--card);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:6px 12px}
 form button{background:var(--a);border:0;color:#fff;border-radius:12px;padding:0 18px}
-</style></head><body>
+:root{--bg:#0b0e11;--card:#161a1e;--line:#2b3139;--text:#eaecef;--sub:#848e9c;--a:#f0b90b}
+.top{background:var(--card);border:1px solid var(--line)}
+form button{color:#111}
+#mkt{display:none;margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 8px;direction:ltr}
+.ph{display:flex;justify-content:space-between;align-items:baseline;padding:0 6px}
+#sym{font-weight:800}#px{font-size:24px;font-weight:800}#chg{font-size:13px}
+.up{color:#0ecb81}.dn{color:#f6465d}
+#tfs{display:flex;gap:6px;margin:6px 0}
+#tfs button{flex:1;background:none;border:0;color:var(--sub);border-radius:6px}#tfs button.on{background:var(--line);color:var(--text)}
+#chart{height:300px}#coin{width:90px;flex:none;padding:0 8px;text-transform:uppercase}
+</style><script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script></head><body>
 <header><div class="top"><div><b>دستیار معامله‌گر</b><small id="state">در حال اتصال…</small></div><button id="re">⟳</button></div>
 <div class="chips" id="chips"></div><div id="bar"></div></header>
+<section id="mkt"><div class="ph"><span id="sym"></span><input id="coin" placeholder="BTC"></div>
+<div class="ph"><span id="px">…</span><span id="chg"></span></div><div id="tfs"></div><div id="chart"></div></section>
 <main id="out"></main>
 <form id="f"><input id="q" placeholder="دستور، مثلاً: size 0.43 0.42 2"><button>ارسال</button></form>
 <nav id="nav"></nav>
@@ -71,7 +83,7 @@ function get(cmd){
   .then(function(){delete pending[cmd];loading()});
 }
 function open_(cmd){
-  cur=cmd;show(cmd);
+  cur=cmd;$('mkt').style.display=cmd==='open'?'block':'none';show(cmd);
   var age=cache[cmd]?Date.now()-cache[cmd].at:1e12;
   if(age>20000)get(cmd);
   loading();menu();
@@ -86,5 +98,58 @@ $('re').onclick=function(){get(cur)};
 $('f').onsubmit=function(e){e.preventDefault();var v=$('q').value.trim().replace(/^\//,'');if(v){$('q').value='';$('q').blur();delete cache[v];open_(v)}};
 setInterval(function(){if(cur==='open'&&!document.hidden)get('open')},30000);
 open_('open');
+
+// ===== نمودار زنده (مستقیم از بازار جهانی) =====
+var chart,series,socket,timer,coin='BTC',tf='15m',pos={},lines=[],seq=0;
+var OKX={'1m':'1m','15m':'15m','1h':'1H','4h':'4H','1d':'1D'};
+function price(v,open){
+  $('px').textContent=v;var c=100*(v/open-1);
+  if(open){$('chg').textContent=(c>0?'+':'')+c.toFixed(2)+'% (کندل)';$('chg').className=$('px').className=c>=0?'up':'dn'}
+}
+function candle(k){return {time:Math.floor(k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4]}}
+function load(){
+  if(!window.LightweightCharts){$('px').textContent='نمودار بارگذاری نشد';return}
+  if(!chart){
+    chart=LightweightCharts.createChart($('chart'),{autoSize:true,layout:{background:{color:'transparent'},textColor:'#848e9c'},
+      grid:{vertLines:{color:'#1f252c'},horzLines:{color:'#1f252c'}},timeScale:{timeVisible:true}});
+    series=chart.addCandlestickSeries({upColor:'#0ecb81',downColor:'#f6465d',borderVisible:false,wickUpColor:'#0ecb81',wickDownColor:'#f6465d'});
+  }
+  var my=++seq;clearInterval(timer);if(socket){socket.close();socket=null}
+  $('sym').textContent=coin+'/USDT';$('px').textContent='…';$('chg').textContent='';
+  function okx(){return fetch('https://www.okx.com/api/v5/market/candles?limit=300&instId='+coin+'-USDT&bar='+OKX[tf])
+    .then(function(r){return r.json()}).then(function(j){return j.data.reverse().map(function(k){return [+k[0],k[1],k[2],k[3],k[4]]})})}
+  fetch('https://data-api.binance.vision/api/v3/klines?limit=300&symbol='+coin+'USDT&interval='+tf)
+  .then(function(r){if(!r.ok)throw 0;return r.json()}).catch(okx)
+  .then(function(d){
+    if(my!==seq)return;
+    if(!d.length)throw 0;
+    var data=d.map(candle),last=data[data.length-1],p=last.close<1?5:last.close<100?3:2;
+    series.applyOptions({priceFormat:{type:'price',precision:p,minMove:Math.pow(10,-p)}});
+    series.setData(data);price(last.close,last.open);levels();
+    socket=new WebSocket('wss://data-stream.binance.vision/ws/'+coin.toLowerCase()+'usdt@kline_'+tf);
+    var alive=Date.now();
+    socket.onmessage=function(e){
+      if(my!==seq)return;alive=Date.now();
+      var k=JSON.parse(e.data).k,c=candle([k.t,k.o,k.h,k.l,k.c]);series.update(c);price(c.close,c.open);
+    };
+    timer=setInterval(function(){ // اگر اتصال زنده قطع بود
+      if(Date.now()-alive>8000)okx().then(function(a){if(my!==seq)return;var c=candle(a[a.length-1]);series.update(c);price(c.close,c.open)}).catch(function(){});
+    },5000);
+  }).catch(function(){if(my===seq){series.setData([]);$('px').textContent='داده‌ای نیست'}});
+}
+function levels(){
+  lines.forEach(function(l){series.removePriceLine(l)});lines=[];
+  if(pos.coin!==coin)return;
+  [['ورود',pos.entry,'#f0b90b'],['حد ضرر',pos.sl,'#f6465d'],['حد سود',pos.tp,'#0ecb81']].forEach(function(x){
+    if(x[1])lines.push(series.createPriceLine({price:+x[1],color:x[2],title:x[0],lineStyle:2,axisLabelVisible:true}));
+  });
+}
+['1m','15m','1h','4h','1d'].forEach(function(t){
+  button($('tfs'),t,t===tf,function(){tf=t;[].forEach.call($('tfs').children,function(b){b.className=b.textContent===t?'on':''});load()});
+});
+$('coin').onchange=function(){var v=this.value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(v){coin=v;load()}this.value=''};
+load();
+fetch(API+'?app=1',{method:'POST',credentials:'omit',body:JSON.stringify({c:C,t:T,cmd:'chart'})})
+  .then(function(r){return r.json()}).then(function(r){pos=JSON.parse(r[0]);if(pos.coin&&pos.coin!==coin){coin=pos.coin;load()}else levels()}).catch(function(){});
 ['wallet','analyze','market','views'].forEach(function(c,i){setTimeout(function(){if(!cache[c]||Date.now()-cache[c].at>60000)get(c)},1200*(i+1))});
 </script></body></html>
