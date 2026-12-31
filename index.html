@@ -47,7 +47,7 @@ var H=new URLSearchParams(location.hash.slice(1)),C=H.get('c'),T=H.get('t');
 var tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand();if(tg.setHeaderColor){tg.setHeaderColor('#0b0e11');tg.setBackgroundColor('#0b0e11')}if(tg.disableVerticalSwipes)tg.disableVerticalSwipes()}
 var TABS=[['📈','معامله',null],
 ['🧭','تحلیل',[['analyze','لحظه‌ای'],['views','تحلیلگرها'],['about','درباره ارز']]],
-['📰','اخبار',[['market','بازار و فدرال']]],
+['📰','اخبار',[['flash','⚡ فوری'],['market','بازار و فدرال']]],
 ['📊','گزارش',[['today','امروز'],['yesterday','دیروز'],['week','هفته'],['month','ماه'],['summary','خلاصه'],['history','تاریخچه']]],
 ['⚙️','بیشتر',[['wallet','موجودی'],['help','راهنما'],['guide','آموزش API']]]];
 var tab=0,cur='',cache={},busy={},coin='',data={list:[]},ws,stat={};
@@ -100,7 +100,8 @@ function refresh(){
   call('chart').then(function(r){
     var d=JSON.parse(r[0]);if(!d.list)return;
     data={list:d.list,wallet:d.wallet,ok:1};store('pos',data);
-    if(!coin||!refresh.done){refresh.done=1;setCoin(d.list[0]?d.list[0].coin:'BTC')}
+    var first=d.list[0]?d.list[0].coin:'';
+    if(first&&first!==refresh.last){refresh.last=first;setCoin(first)}else if(!coin)setCoin('BTC');
     positions();
   }).catch(function(){}).then(function(){busy.pos=0});
 }
@@ -118,21 +119,22 @@ function get(cmd){
   .catch(function(){if(cur===cmd&&!cache[cmd])$('out').innerHTML='<div class="card">⚠️ ارتباط برقرار نشد</div>'})
   .then(function(){busy[cmd]=0});
 }
-function open_(cmd){cur=cmd;show();if(!cache[cmd]||Date.now()-cache[cmd].at>5000)get(cmd);menu()}
+function full(c){var b=c.split(' ')[0];return (b==='analyze'||b==='views'||b==='about')&&coin?b+' '+coin:c}
+function open_(cmd){cmd=full(cmd);cur=cmd;show();if(!cache[cmd]||Date.now()-cache[cmd].at>5000)get(cmd);menu()}
 function button(parent,html,on,fn){var b=document.createElement('button');b.type='button';b.innerHTML=html;b.className=on?'on':'';b.onclick=fn;parent.appendChild(b)}
 function go(i){tab=i;$('trade').hidden=i!==0;$('page').hidden=i===0;if(i)open_(TABS[i][2][0][0]);else{cur='';menu()}scrollTo(0,0)}
 function menu(){
   $('nav').innerHTML='';$('chips').innerHTML='';
   TABS.forEach(function(t,i){button($('nav'),'<i>'+t[0]+'</i>'+t[1],i===tab,function(){go(i)})});
-  (TABS[tab][2]||[]).forEach(function(s){button($('chips'),s[1],s[0]===cur,function(){open_(s[0])})});
+  (TABS[tab][2]||[]).forEach(function(s){button($('chips'),s[1],s[0]===cur.split(' ')[0],function(){open_(s[0])})});
 }
 $('search').onchange=function(){var v=this.value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(v)setCoin(v);this.value='';this.blur()};
 $('f').onsubmit=function(e){e.preventDefault();var v=$('q').value.trim().replace(/^\//,'');if(v){$('q').value='';delete cache[v];open_(v)}};
-cache=store('page')||{};data=store('pos')||data;
+cache={};data=store('pos')||data;
 menu();positions();setCoin(data.list[0]?data.list[0].coin:'BTC');refresh();
 setInterval(function(){if(!document.hidden&&tab===0){poll();positions()}},5000);
 setInterval(function(){if(!document.hidden&&tab===0)refresh()},15000);
-setInterval(function(){if(!document.hidden&&tab&&cur&&cur!=='views'&&cur!=='about'&&cur.indexOf(' ')<0&&!/^(size|sl|tp|maxloss|long|short|alerts)$/.test(cur))get(cur)},25000);
+setInterval(function(){if(!document.hidden&&tab&&cur&&!/^(views|about)/.test(cur)&&!/^(size|sl|tp|maxloss|long|short|alerts)$/.test(cur))get(cur)},15000);
 document.addEventListener&&document.addEventListener('visibilitychange',function(){if(!document.hidden){if(tab)get(cur);else refresh()}});
 setTimeout(function(){['analyze','market'].forEach(get)},2500);
 </script></body></html>
