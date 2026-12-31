@@ -20,7 +20,7 @@ button{font:inherit;cursor:pointer}
 @keyframes run{from{margin-right:-40%}to{margin-right:100%}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere;animation:in .25s}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
-.card img{width:100%;max-height:200px;object-fit:cover;border-radius:12px;display:block}
+.card img{width:100%;height:auto;border-radius:12px;display:block}
 .card a{color:var(--a);text-decoration:none}.card code{direction:ltr;display:inline-block;background:var(--line);border-radius:6px;padding:0 6px}
 .sk{height:110px;background:linear-gradient(100deg,var(--card) 30%,var(--line) 50%,var(--card) 70%);background-size:200% 100%;animation:sh 1.2s infinite}
 @keyframes sh{to{background-position:-200% 0}}
@@ -41,8 +41,8 @@ var API='https://script.google.com/macros/s/AKfycbwc68ubp2y8aDHBSUC0dtidhGCi9isf
 var H=new URLSearchParams(location.hash.slice(1)),C=H.get('c'),T=H.get('t');
 var tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand()}
 var GROUPS=[['📈','معاملات',[['open','معاملات باز'],['wallet','موجودی']]],
-['🧭','تحلیل',[['analyze','تحلیل لحظه‌ای'],['about','درباره ارز']]],
-['📰','اخبار',[['news','ارز من'],['market','بازار و فدرال']]],
+['🧭','تحلیل',[['analyze','تحلیل لحظه‌ای'],['views','تحلیلگرها و چارت'],['about','درباره ارز']]],
+['📰','اخبار',[['market','بازار و فدرال']]],
 ['📊','گزارش',[['today','امروز'],['yesterday','دیروز'],['week','هفته'],['month','ماه'],['summary','خلاصه'],['history','تاریخچه']]],
 ['❓','راهنما',[['help','راهنما'],['guide','آموزش API']]]];
 var cur='open',group=0,cache={},pending={};
@@ -86,5 +86,5 @@ $('re').onclick=function(){get(cur)};
 $('f').onsubmit=function(e){e.preventDefault();var v=$('q').value.trim().replace(/^\//,'');if(v){$('q').value='';$('q').blur();delete cache[v];open_(v)}};
 setInterval(function(){if(cur==='open'&&!document.hidden)get('open')},30000);
 open_('open');
-setTimeout(function(){get('wallet')},1500);
+['wallet','analyze','market','views'].forEach(function(c,i){setTimeout(function(){if(!cache[c]||Date.now()-cache[c].at>60000)get(c)},1200*(i+1))});
 </script></body></html>
