@@ -109,7 +109,7 @@ function show(){
   var d=cache[cur];
   if(!d){$('out').innerHTML='<div class="card sub">در حال دریافت…</div>';return}
   var html='';d.r.filter(Boolean).forEach(function(m){m.split(/\n?━{6,}\n?/).forEach(function(p){if(p.trim())html+='<div class="card">'+p.trim()+'</div>'})});
-  $('out').innerHTML=html;
+  $('out').innerHTML='<div class="card sub">🕒 دریافت‌شده در '+new Date(d.at).toLocaleTimeString('fa-IR')+' · خودکار تازه می‌شود</div>'+html;
   $('out').querySelectorAll('a').forEach(function(a){if(!/^https?:/.test(a.getAttribute('href')))a.removeAttribute('href');a.target='_blank'});
 }
 function get(cmd){
@@ -118,7 +118,7 @@ function get(cmd){
   .catch(function(){if(cur===cmd&&!cache[cmd])$('out').innerHTML='<div class="card">⚠️ ارتباط برقرار نشد</div>'})
   .then(function(){busy[cmd]=0});
 }
-function open_(cmd){cur=cmd;show();if(!cache[cmd]||Date.now()-cache[cmd].at>20000)get(cmd);menu()}
+function open_(cmd){cur=cmd;show();if(!cache[cmd]||Date.now()-cache[cmd].at>5000)get(cmd);menu()}
 function button(parent,html,on,fn){var b=document.createElement('button');b.type='button';b.innerHTML=html;b.className=on?'on':'';b.onclick=fn;parent.appendChild(b)}
 function go(i){tab=i;$('trade').hidden=i!==0;$('page').hidden=i===0;if(i)open_(TABS[i][2][0][0]);else{cur='';menu()}scrollTo(0,0)}
 function menu(){
@@ -131,6 +131,8 @@ $('f').onsubmit=function(e){e.preventDefault();var v=$('q').value.trim().replace
 cache=store('page')||{};data=store('pos')||data;
 menu();positions();setCoin(data.list[0]?data.list[0].coin:'BTC');refresh();
 setInterval(function(){if(!document.hidden&&tab===0){poll();positions()}},5000);
-setInterval(function(){if(!document.hidden&&tab===0)refresh()},30000);
+setInterval(function(){if(!document.hidden&&tab===0)refresh()},15000);
+setInterval(function(){if(!document.hidden&&tab&&cur&&cur!=='views'&&cur!=='about'&&cur.indexOf(' ')<0&&!/^(size|sl|tp|maxloss|long|short|alerts)$/.test(cur))get(cur)},25000);
+document.addEventListener&&document.addEventListener('visibilitychange',function(){if(!document.hidden){if(tab)get(cur);else refresh()}});
 setTimeout(function(){['analyze','market'].forEach(get)},2500);
 </script></body></html>
