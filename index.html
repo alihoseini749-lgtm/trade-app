@@ -48,11 +48,22 @@ function n(v){return v?String(Number(Number(v).toPrecision(5))):'—'}
 function money(v){return v==null?'—':(v>0?'+':'')+Number(v).toFixed(2)}
 function toast(t){$('toast').textContent=t;$('toast').style.display='block';setTimeout(function(){$('toast').style.display='none'},2500)}
 function post(body){body.c=C;body.t=T;return fetch(API+'?app=1',{method:'POST',credentials:'omit',body:JSON.stringify(body)}).then(function(r){return r.json()})}
-function pnl(p){var d=p.side==='short'?-1:1;return p.side&&p.mark?(p.mark-p.entry)*p.amt*d:null}
+function pnl(p){var d=p.side==='short'?-1:1;var m=mark(p);return p.side&&m?(m-p.entry)*p.amt*d:null}
+var feed=null,feedKey='',prices={},pending=0;
+function stream(){
+  var key=S.data.list.map(function(p){return p.coin.toLowerCase()+'usdt@miniTicker'}).join('/');
+  if(key===feedKey&&feed&&feed.readyState<2)return;
+  feedKey=key;if(feed)feed.close();feed=null;prices={};if(!key||!window.WebSocket)return;
+  try{feed=new WebSocket('wss://data-stream.binance.vision/stream?streams='+key);
+    feed.onmessage=function(m){var d=JSON.parse(m.data).data;prices[d.s]=+d.c;
+      if(!pending&&S.page==='home'){pending=1;setTimeout(function(){pending=0;if(S.page==='home')draw()},1000)}};
+  }catch(e){}
+}
+function mark(p){return prices[p.coin+'USDT']||p.mark}
 function positions(){
   if(!S.data.list.length)return '<div class="row mut">'+(S.data.ok?'معامله باز ندارید':'در حال دریافت…')+'</div>';
   return S.data.list.map(function(p){var v=pnl(p);
-    return '<div class="row" data-act="coin" data-v="'+e(p.coin)+'"><div><b>'+e(p.coin)+'/USDT</b><span class="tag '+(p.side==='short'?'dn':'up')+'">'+(p.side==='short'?'Short':p.side?'Long':'?')+' '+e(p.leverage)+'x</span><div class="mut">ورود <span class="ltr">'+n(p.entry)+'</span> · SL <span class="ltr">'+n(p.sl)+'</span> · TP <span class="ltr">'+n(p.tp)+'</span></div></div><div class="num '+(v>=0?'up':'dn')+'"><b>'+money(v)+'</b><span class="mut">'+n(p.mark)+'</span></div></div>'}).join('');
+    return '<div class="row" data-act="coin" data-v="'+e(p.coin)+'"><div><b>'+e(p.coin)+'/USDT</b><span class="tag '+(p.side==='short'?'dn':'up')+'">'+(p.side==='short'?'Short':p.side?'Long':'?')+' '+e(p.leverage)+'x</span><div class="mut">ورود <span class="ltr">'+n(p.entry)+'</span> · SL <span class="ltr">'+n(p.sl)+'</span> · TP <span class="ltr">'+n(p.tp)+'</span></div></div><div class="num '+(v>=0?'up':'dn')+'"><b>'+money(v)+'</b><span class="mut">'+n(mark(p))+'</span></div></div>'}).join('');
 }
 function cards(cmd){
   var d=S.text[cmd];if(!d)return '<div class="txt mut">در حال دریافت…</div>';
@@ -75,7 +86,7 @@ analysis:function(){return tabs([['analyze','تحلیل لحظه‌ای'],['view
 report:function(){return tabs([['today','امروز'],['yesterday','دیروز'],['week','هفته'],['month','ماه'],['summary','خلاصه'],['history','تاریخچه'],['wallet','موجودی']])+cards(S.cmd)},
 tool:function(){return '<div class="wrap"><div class="title">محاسبه حجم</div><input class="in ltr" id="a" inputmode="decimal" placeholder="Entry"><input class="in ltr" id="b" inputmode="decimal" placeholder="Stop loss"><input class="in ltr" id="r" inputmode="decimal" placeholder="Risk % (2)"><button class="cta" data-act="size">محاسبه</button></div>'+(S.cmd.indexOf('size ')===0?cards(S.cmd):'')},
 admin:function(){var u=S.users;return '<div class="wrap"><div class="title">مدیریت کاربران<button data-act="copy">کپی لینک دعوت</button></div>'+
-  '<input class="in ltr" id="un" placeholder="username"><input class="in ltr" id="up" placeholder="password"><input class="in ltr" id="ux" placeholder="expiry 2027-03-01 (اختیاری)"><button class="cta" data-act="add">ساخت کاربر</button>'+
+  '<input class="in ltr" id="un" placeholder="username"><input class="in ltr" id="up" placeholder="password"><input class="in ltr" id="ux" placeholder="expiry 2027-03-01 (اختیاری)"><button class="cta" data-act="add">ساخت کاربر</button>'+(S.msg?'<div class="box" style="margin-top:8px">'+e(S.msg)+'</div>':'')+
   '<div class="title">کاربران '+(u?'('+u.users.length+')':'')+'</div>'+(!u?'<div class="row mut">در حال دریافت…</div>':u.users.map(function(x){return '<div class="row"><div><b>'+e(x.name)+'</b><span class="tag '+(x.active?'up':'dn')+'">'+(x.active?'فعال':'غیرفعال')+'</span><div class="mut">'+(x.joined?'وارد شده':'وارد نشده')+(x.api?' · صرافی وصل':'')+(x.expiry?' · تا '+e(x.expiry):'')+'</div></div><div>'+[['toggle',x.active?'قطع':'وصل'],['kick','خروج'],['remove','حذف']].map(function(b){return '<button class="mini" data-act="user" data-v="'+b[0]+'" data-n="'+e(x.name)+'">'+b[1]+'</button> '}).join('')+'</div></div>'}).join(''))+'</div>'}
 };
 function nav(){
@@ -106,12 +117,13 @@ function get(cmd){
 function refresh(){
   if(S.busy.pos)return;S.busy.pos=1;
   post({cmd:'chart'}).then(function(r){var d=JSON.parse(r[0]);if(!d.list){toast('دسترسی ندارید؛ /start را بزنید');return}
-    var first=d.list[0]?d.list[0].coin:'';if(first&&first!==S.first){S.first=S.coin=first}d.ok=1;S.data=d;save();draw()})
+    var first=d.list[0]?d.list[0].coin:'';if(first&&first!==S.first){S.first=S.coin=first}d.ok=1;S.data=d;save();stream();draw()})
   .catch(function(){}).then(function(){S.busy.pos=0});
 }
 function admin(body){
   body.init=tg?tg.initData:'';
-  post({admin:body}).then(function(r){if(r.error){toast(r.error);return}S.users=r;if(body.action!=='list')toast('انجام شد ✓');if(body.action==='add')['un','up','ux'].forEach(function(i){if($(i))$(i).value=''});draw()}).catch(function(){toast('ارتباط برقرار نشد')});
+  if(body.action==='add'){S.msg='در حال ساخت…';draw()}
+  post({admin:body}).then(function(r){if(r.error){S.msg=r.error;draw();return}if(!r.users){S.msg='نسخه جدید کد دیپلوی نشده است (New version).';draw();return}S.msg=body.action==='add'?'کاربر ساخته شد ✓':'';S.users=r;if(body.action!=='list')toast('انجام شد ✓');if(body.action==='add')['un','up','ux'].forEach(function(i){if($(i))$(i).value=''});draw()}).catch(function(){S.msg='ارتباط با سرور برقرار نشد';draw()});
 }
 function go(page,cmd){
   S.page=page;
@@ -131,9 +143,9 @@ document.addEventListener('click',function(ev){
   else if(a==='user'){var run=function(ok){if(ok)admin({action:v,name:el.dataset.n})};if(v!=='remove')run(true);else if(tg&&tg.showConfirm)tg.showConfirm('کاربر حذف شود؟',run);else run(confirm('کاربر حذف شود؟'))}
   else if(a==='copy'&&S.users){navigator.clipboard.writeText(S.users.link).then(function(){toast('لینک کپی شد')},function(){toast(S.users.link)})}
 });
-draw();refresh();get('flash');
+draw();stream();refresh();get('flash');
 setTimeout(function(){get('analyze '+S.coin);get('today')},2000);
-setInterval(function(){if(document.hidden)return;if(S.page==='home'||S.page==='market')refresh();if(S.page==='home')get('flash')},15000);
+setInterval(function(){if(document.hidden)return;if(S.page==='home'||S.page==='market')refresh();if(S.page==='home')get('flash')},8000);
 setInterval(function(){if(!document.hidden&&S.page==='market')live()},3000);
-setInterval(function(){if(!document.hidden&&/^(analyze|flash|market|today)/.test(S.cmd))get(S.cmd)},20000);
+setInterval(function(){if(!document.hidden&&/^(analyze|flash|market|today)/.test(S.cmd))get(S.cmd)},10000);
 </script></body></html>
