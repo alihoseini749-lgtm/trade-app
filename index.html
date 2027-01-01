@@ -69,6 +69,12 @@ function cards(cmd){
   var d=S.text[cmd];if(!d)return '<div class="txt mut">در حال دریافت…</div>';
   return (cmd.indexOf('views')===0?'<style>.txt img{max-height:none}</style>':'')+d.r.filter(Boolean).join('\n━━━━━━\n').split(/\n?━{6,}\n?/).filter(function(x){return x.trim()}).map(function(x){return '<div class="txt">'+x.trim()+'</div>'}).join('');
 }
+function coins(){
+  if(!/^(analyze|views|about)/.test(S.cmd))return '';
+  var list=S.data.list.map(function(p){return p.coin});if(S.coin&&list.indexOf(S.coin)<0)list.push(S.coin);
+  return '<div class="tabs">'+[''].concat(list).map(function(c){return '<button data-act="pick" data-v="'+e(c)+'" class="'+((S.pick||'')===c?'on':'')+'">'+(c?e(c):'همه معاملات')+'</button>'}).join('')+'</div>';
+}
+function withCoin(c){return /^(analyze|views|about)$/.test(c)&&S.pick?c+' '+S.pick:c}
 function tabs(list){return '<div class="tabs">'+list.map(function(t){return '<button data-act="cmd" data-v="'+t[0]+'" class="'+(S.cmd.split(' ')[0]===t[0]?'on':'')+'">'+t[1]+'</button>'}).join('')+'</div>'}
 var PAGES={
 home:function(){
@@ -82,7 +88,7 @@ home:function(){
 },
 market:function(){return '<div class="phead"><div><b>'+e(S.coin)+'/USDT</b><div class="price ltr" id="px">…</div><span id="chg"></span></div><input class="in" id="search" style="width:110px" placeholder="جستجو"></div>'+
   '<iframe id="tv" src="https://s.tradingview.com/widgetembed/?symbol=BINANCE%3A'+encodeURIComponent(S.coin)+'USDT&interval=15&theme=dark&style=1&locale=en&timezone=Asia%2FTehran&hide_side_toolbar=1&saveimage=0"></iframe><div class="wrap">'+positions()+'</div>'},
-analysis:function(){return tabs([['analyze','تحلیل لحظه‌ای'],['views','تحلیلگرها'],['about','درباره ارز'],['flash','خبر فوری'],['market','بازار و فدرال']])+cards(S.cmd)},
+analysis:function(){return tabs([['analyze','تحلیل لحظه‌ای'],['views','تحلیلگرها'],['about','درباره ارز'],['flash','خبر فوری'],['market','بازار و فدرال']])+coins()+cards(S.cmd)},
 report:function(){return tabs([['today','امروز'],['yesterday','دیروز'],['week','هفته'],['month','ماه'],['summary','خلاصه'],['history','تاریخچه'],['wallet','موجودی']])+cards(S.cmd)},
 tool:function(){return '<div class="wrap"><div class="title">محاسبه حجم</div><input class="in ltr" id="a" inputmode="decimal" placeholder="Entry"><input class="in ltr" id="b" inputmode="decimal" placeholder="Stop loss"><input class="in ltr" id="r" inputmode="decimal" placeholder="Risk % (2)"><button class="cta" data-act="size">محاسبه</button></div>'+(S.cmd.indexOf('size ')===0?cards(S.cmd):'')},
 admin:function(){var u=S.users;return '<div class="wrap"><div class="title">مدیریت کاربران<button data-act="copy">کپی لینک دعوت</button></div>'+
@@ -127,7 +133,7 @@ function admin(body){
 }
 function go(page,cmd){
   S.page=page;
-  if(page==='analysis'){S.cmd=cmd||'analyze';if(/^(analyze|views|about)$/.test(S.cmd))S.cmd+=' '+S.coin}
+  if(page==='analysis'){S.cmd=withCoin(cmd||'analyze')}
   else if(page==='report')S.cmd=cmd||'today';else S.cmd='';
   if(tg&&tg.HapticFeedback)tg.HapticFeedback.selectionChanged();
   draw();scrollTo(0,0);
@@ -136,6 +142,7 @@ function go(page,cmd){
 document.addEventListener('click',function(ev){
   var el=ev.target.closest('[data-act]');if(!el)return;var a=el.dataset.act,v=el.dataset.v;
   if(a==='page')go(v);
+  else if(a==='pick'){S.pick=v;S.cmd=withCoin(S.cmd.split(' ')[0]);draw();get(S.cmd)}
   else if(a==='coin'){S.coin=v;go('market')}
   else if(a==='cmd'){if(v==='size')go('tool');else go(/^(today|yesterday|week|month|summary|history|wallet)$/.test(v)?'report':'analysis',v)}
   else if(a==='size'){var x=$('a').value,y=$('b').value;if(!x||!y){toast('ورود و حد ضرر را بنویسید');return}S.cmd='size '+x+' '+y+' '+($('r').value||2);delete S.text[S.cmd];draw();get(S.cmd)}
@@ -144,7 +151,7 @@ document.addEventListener('click',function(ev){
   else if(a==='copy'&&S.users){navigator.clipboard.writeText(S.users.link).then(function(){toast('لینک کپی شد')},function(){toast(S.users.link)})}
 });
 draw();stream();refresh();get('flash');
-setTimeout(function(){get('analyze '+S.coin);get('today')},2000);
+setTimeout(function(){get('analyze');get('views');get('today')},2000);
 setInterval(function(){if(document.hidden)return;if(S.page==='home'||S.page==='market')refresh();if(S.page==='home')get('flash')},8000);
 setInterval(function(){if(!document.hidden&&S.page==='market')live()},3000);
 setInterval(function(){if(!document.hidden&&/^(analyze|flash|market|today)/.test(S.cmd))get(S.cmd)},10000);
